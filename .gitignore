@@ -1,0 +1,12 @@
+# 运行时产物
+.venv/
+ref/
+__pycache__/
+*.pyc
+*.log
+base.bin
+ebase.bin
+
+# 系统杂项
+Thumbs.db
+Desktop.ini
