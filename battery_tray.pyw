@@ -74,10 +74,13 @@ def handle_push(key, frame):
 
 
 def poll_dongle(vid, pid):
-    """Query one dongle status page. Returns (pct or None, frames_seen)."""
+    """Query one dongle status page.
+
+    Returns (pct or None, frames_seen, dongle_present).
+    """
     dev = vendor_path(vid, pid)
     if dev is None:
-        return None, 0
+        return None, 0, False
     h = hid.device()
     h.open_path(dev['path'])
     pct = None
@@ -85,7 +88,7 @@ def poll_dongle(vid, pid):
     try:
         n = h.write(QUERY)
         if n <= 0:
-            return None, 0
+            return None, 0, True
         end = time.time() + READ_WINDOW
         while time.time() < end:
             r = h.read(64, timeout_ms=80)
@@ -102,23 +105,28 @@ def poll_dongle(vid, pid):
             h.close()
         except Exception:
             pass
-    return pct, frames
+    return pct, frames, True
 
 
 def poll_once():
     for t in TARGETS:
         key = (t['vid'], t['pid'])
-        pct, frames = 0, 0
+        pct, frames, present = None, 0, False
         try:
-            pct, frames = poll_dongle(*key)
+            pct, frames, present = poll_dongle(*key)
         except Exception as e:
             log('poll %04X:%04X error: %r' % (key[0], key[1], e))
         with lock:
             ent = state.setdefault(key, {'name': t['name'], 'pct': None, 'ts': 0, 'present': False})
-            ent['present'] = frames > 0 or pct is not None
+            ent['present'] = present
             if pct is not None:
                 ent['pct'] = pct
                 ent['ts'] = time.time()
+            elif not present:
+                # receiver unplugged: the cached value is meaningless, clear it
+                ent['pct'] = None
+            # dongle present but no valid pct this cycle (transient glitch):
+            # keep the last known value
 
 
 def poll_loop():
