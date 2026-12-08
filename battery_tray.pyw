@@ -81,6 +81,11 @@ def poll_dongle(vid, pid):
     dev = vendor_path(vid, pid)
     if dev is None:
         return None, 0, False
+    self_id = None
+    for t in TARGETS:
+        if (t['vid'], t['pid']) == (vid, pid):
+            self_id = t['id']
+            break
     h = hid.device()
     h.open_path(dev['path'])
     pct = None
@@ -99,7 +104,13 @@ def poll_dongle(vid, pid):
                 if r[1] == 0x05 and r[2] == 0x94 and r[3] == 0x04 and r[6] <= 100:
                     pct = r[6]
                 elif r[1] == 0x67:
-                    handle_push((vid, pid), bytes(r))
+                    frame = bytes(r)
+                    handle_push((vid, pid), frame)
+                    # a heartbeat from this dongle's own device carries a fresh
+                    # level (e.g. pushed right after re-link); prefer it over
+                    # the firmware-cached page value
+                    if frame[7] <= 100 and frame[2:6] == self_id:
+                        pct = frame[7]
     finally:
         try:
             h.close()
